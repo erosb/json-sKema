@@ -1,0 +1,43 @@
+site_name: json-sKema
+site_url: https://erosb.github.io/json-sKema/
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+  icon:
+    annotation: material/arrow-right-circle-outline
+  color_mode: dark
+  palette:
+    scheme: slate
+    primary: black
+    accent: light blue
+  features:
+    - content.code.annotate
+    - content.code.copy
+
+
+markdown_extensions:
+  - toc:
+      permalink: true
+  - def_list
+  - admonition
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - attr_list
+  # - md_in_html
+  # - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+nav:
+  - 'Welcome to json-sKema': index.md
+  - 'Hello World': hello-world.md
+  - 'Read-Write Context validation': read-write-context.md
+  - 'Applying default values': default-values.md
+  - 'Schema builder (programmatic schema construction)' : schema-builder.md
+  - 'YAML support': yaml-support.md
+  - 'Pre-registering schemas': pre-register-schemas.md
+  - 'Compatibility notes': compatibility-notes.md

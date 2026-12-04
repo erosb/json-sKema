@@ -70,11 +70,12 @@ internal fun loadParamsFromPackage(packageName: String, vararg fileFilters: Stri
         if (path.indexOf("/remotes/") > -1) {
             continue
         }
-        if (path.indexOf("/optional/") > -1) {
-            if (path.indexOf("/format/") == -1
-                || SUPPORTED_FORMATS.none { path.endsWith(it) }) {
-                continue
-            }
+        if (path.contains("/optional/") && !path.contains("ecmascript-regex")) {
+                if (path.indexOf("/format/") == -1
+                    || SUPPORTED_FORMATS.none { path.endsWith(it) }
+                ) {
+                    continue
+                }
         }
         val fileName = path.substring(path.lastIndexOf('/') + 1)
         if ((includedFiles.isNotEmpty() && !includedFiles.contains(fileName)) || excludedFiles.contains(fileName)) {

@@ -620,20 +620,23 @@ private class DefaultValidator(
             return@inPathSegment propFailure
         }
 
-    override fun visitPatternPropertySchema(pattern: Regexp, schema: Schema): ValidationFailure? = instance.maybeObject { obj ->
-        val failures = obj.properties
-            .filter { pattern.patternMatchingFailure(it.key.value) === null }
-            .map {
-                val failure = withOtherInstance(it.value) {
-                    schema.accept(this)
-                }
-                if (failure === null) {
-                    obj.markEvaluated(it.key.value)
-                }
-                return@map failure
+    override fun visitPatternPropertySchema(pattern: Regexp, schema: Schema): ValidationFailure? =
+        inPathSegment(listOf(Keyword.PATTERN_PROPERTIES.value, pattern.toString())) {
+            instance.maybeObject { obj ->
+                val failures = obj.properties
+                    .filter { pattern.patternMatchingFailure(it.key.value) === null }
+                    .map {
+                        val failure = withOtherInstance(it.value) {
+                            schema.accept(this)
+                        }
+                        if (failure === null) {
+                            obj.markEvaluated(it.key.value)
+                        }
+                        return@map failure
+                    }
+                failures.firstOrNull()
             }
-        failures.firstOrNull()
-    }
+        }
 
     override fun visitPatternSchema(schema: PatternSchema): ValidationFailure? = instance.maybeString { str ->
         schema.pattern.patternMatchingFailure(str.value)?.let {

@@ -73,6 +73,44 @@ class DynamicPathTest {
 
     @Test
     fun `patternProperties dyn path`() {
+        val schema = SchemaLoader(JsonParser("""
+            {
+              "patternProperties": {
+                "^num_": {
+                    "$ref": "#/$defs/Id"
+                }
+              },
+              "$defs": {
+                "Id": {
+                  "minimum": 1
+                }
+              }
+            }
+        """.trimIndent())())()
 
+        val actual = Validator.forSchema(schema).validate(JsonParser("""
+            {"num_id": 0}
+        """.trimIndent())()) as MinimumValidationFailure
+
+        Assertions.assertEquals("mem://input#/patternProperties/^num_/$ref/minimum", actual.dynamicPath.toString())
+    }
+
+    @Test
+    fun `patternProperties dyn path escapes pointer characters`() {
+        val schema = SchemaLoader(JsonParser("""
+            {
+              "patternProperties": {
+                "^a/b~c$": {
+                  "minimum": 1
+                }
+              }
+            }
+        """.trimIndent())())()
+
+        val actual = Validator.forSchema(schema).validate(JsonParser("""
+            {"a/b~c": 0}
+        """.trimIndent())()) as MinimumValidationFailure
+
+        Assertions.assertEquals("mem://input#/patternProperties/^a~1b~0c$/minimum", actual.dynamicPath.toString())
     }
 }

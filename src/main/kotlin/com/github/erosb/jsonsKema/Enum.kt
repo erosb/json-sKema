@@ -12,4 +12,62 @@ class EnumValidationFailure(
     override val schema: EnumSchema,
     override val instance: IJsonValue,
     override val dynamicPath: DynamicPath
-) : ValidationFailure("the instance is not equal to any enum values", schema, instance, Keyword.ENUM)
+) : ValidationFailure("the instance is not equal to any enum values", schema, instance, Keyword.ENUM) {
+    override val message: String by lazy {
+        val input = instance as? IJsonString ?: return@lazy super.message
+        val closest = closestString(input.value) ?: return@lazy super.message
+        // The JSON printer leaves control characters such as newlines intact.
+        val quoted = JsonPrintingVisitor().visitString(closest).replace(controlCharacters) {
+            "\\u%04x".format(it.value[0].code)
+        }
+        "${super.message}. Did you mean $quoted?"
+    }
+
+    private fun closestString(input: String): IJsonString? {
+        var closest: IJsonString? = null
+        var bestDistance = Int.MAX_VALUE
+        // Bound the work for the entire diagnostic. A partial search could give a misleading hint.
+        var remainingWork = 1_000_000L
+        for (candidate in schema.potentialValues) {
+            if (candidate !is IJsonString) continue
+            val value = candidate.value
+            remainingWork -= input.length + value.length.toLong()
+            if (remainingWork < 0) return null
+
+            // Common ends don't affect edit distance. Don't count overlapping ends twice.
+            val prefix = input.commonPrefixWith(value).length
+            val suffix = minOf(input.commonSuffixWith(value).length, minOf(input.length, value.length) - prefix)
+            val left = input.substring(prefix, input.length - suffix)
+            val right = value.substring(prefix, value.length - suffix)
+            remainingWork -= left.length * right.length.toLong()
+            if (remainingWork < 0) return null
+
+            val distance = levenshtein(left.codePoints().toArray(), right.codePoints().toArray())
+            if (distance == 0) return null // Avoid suggesting the input itself for custom IJsonString implementations.
+            if (distance == 1) return candidate
+            if (distance < bestDistance) {
+                closest = candidate
+                bestDistance = distance
+            }
+        }
+        return closest
+    }
+}
+
+private val controlCharacters = Regex("""[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]""")
+
+private fun levenshtein(left: IntArray, right: IntArray): Int {
+    if (left.size < right.size) return levenshtein(right, left)
+    if (right.isEmpty()) return left.size
+    val row = IntArray(right.size + 1) { it }
+    for ((i, a) in left.withIndex()) {
+        var diagonal = row[0]
+        row[0] = i + 1
+        for ((j, b) in right.withIndex()) {
+            val above = row[j + 1]
+            row[j + 1] = if (a == b) diagonal else 1 + minOf(diagonal, above, row[j])
+            diagonal = above
+        }
+    }
+    return row.last()
+}

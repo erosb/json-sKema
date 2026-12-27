@@ -1,10 +1,67 @@
 package com.github.erosb.jsonsKema
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 class ValidatorTest {
+    private val enumError = "the instance is not equal to any enum values"
+
+    @Test
+    fun `enum failure suggests the nearest string and preserves the validation context`() {
+        val schema = SchemaLoader("""{"enum": [null, 1, "red", "green", "blue"]}""")()
+        val validator = Validator.forSchema(schema)
+        val instance = JsonString("gren")
+        val failure = validator.validate(instance) as EnumValidationFailure
+
+        assertEquals("""$enumError. Did you mean "green"?""", failure.message)
+        assertSame(instance, failure.instance)
+        assertSame(Keyword.ENUM, failure.keyword)
+        assertEquals("#/enum", failure.schema.location.pointer.toString())
+        assertEquals("#/enum", failure.dynamicPath.pointer.toString())
+        assertEquals(JsonString(failure.message), failure.toJSON()["message"])
+        assertNull(validator.validate(JsonString("green")))
+        assertNull(validator.validate(JsonNumber(1.0)))
+    }
+
+    @Test
+    fun `enum suggestions require a string on both sides`() {
+        val mixed = Validator.forSchema(SchemaLoader("""{"enum": [true, "null", "42", "tree"]}""")())
+        assertEquals(enumError, mixed.validate(JsonNumber(42))!!.message)
+        assertEquals(enumError, mixed.validate(JsonNull())!!.message)
+        assertEquals("""$enumError. Did you mean "tree"?""", mixed.validate(JsonString("true"))!!.message)
+
+        val nonStrings = Validator.forSchema(SchemaLoader("""{"enum": [null, 42, true, [], {}]}""")())
+        assertEquals(enumError, nonStrings.validate(JsonString("42"))!!.message)
+    }
+
+    private fun enumMessage(input: String, vararg choices: String): String {
+        val schema = EnumSchema(choices.map { JsonString(it) }, UnknownSource)
+        return Validator.forSchema(schema).validate(JsonString(input))!!.message
+    }
+
+    @Test
+    fun `enum suggestions count Unicode code points and break ties in schema order`() {
+        assertEquals("""$enumError. Did you mean "abc"?""", enumMessage("cab", "xyz", "abc"))
+        assertEquals("""$enumError. Did you mean "cut"?""", enumMessage("cot", "cut", "cat", "cut"))
+        assertEquals("""$enumError. Did you mean ""?""", enumMessage("x", "", "xy"))
+        assertEquals("""$enumError. Did you mean "😀"?""", enumMessage("", "xy", "😀"))
+    }
+
+    @Test
+    fun `enum suggestions quote the original string on one line`() {
+        assertEquals("""$enumError. Did you mean "a\"\\\u000a"?""", enumMessage("a", "a\"\\\n"))
+    }
+
+    @Test
+    fun `enum suggestions avoid quadratic work on long unrelated strings`() {
+        val input = "a".repeat(10_000)
+        val near = input + "b" + input
+        assertEquals("""$enumError. Did you mean "$near"?""", enumMessage(input + "c" + input, near))
+        assertEquals(enumError, enumMessage(input, "b".repeat(10_000), "c".repeat(10_000)))
+    }
+
     @Test
     fun `ValidationFailure props`() {
         val schema =

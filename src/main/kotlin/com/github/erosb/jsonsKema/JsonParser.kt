@@ -31,6 +31,7 @@ internal abstract class SourceWalker(
 
                 if (char == '\r' && unsafeCurr() == '\n') {
                     forward()
+                    --ctr
                 }
 
                 if (char == '\n' || char == '\r') {

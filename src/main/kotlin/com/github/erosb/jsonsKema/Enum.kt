@@ -13,18 +13,22 @@ class EnumValidationFailure(
     override val instance: IJsonValue,
     override val dynamicPath: DynamicPath
 ) : ValidationFailure("the instance is not equal to any enum values", schema, instance, Keyword.ENUM) {
+    /** The suggested enum string before quoting, or null if no suggestion is available. */
+    val closestString: String? by lazy {
+        (instance as? IJsonString)?.value?.let(::findClosestString)
+    }
+
     override val message: String by lazy {
-        val input = instance as? IJsonString ?: return@lazy super.message
-        val closest = closestString(input.value) ?: return@lazy super.message
+        val closest = closestString ?: return@lazy super.message
         // Escape remaining controls, unpaired surrogates and line separators in the hint.
-        val quoted = JsonPrintingVisitor().visitString(closest).replace(controlCharacters) {
+        val quoted = JsonPrintingVisitor().visitString(JsonString(closest)).replace(controlCharacters) {
             "\\u%04x".format(it.value[0].code)
         }
         "${super.message}. Did you mean $quoted?"
     }
 
-    private fun closestString(input: String): IJsonString? {
-        var closest: IJsonString? = null
+    private fun findClosestString(input: String): String? {
+        var closest: String? = null
         var bestDistance = Int.MAX_VALUE
         // Bound the work for the entire diagnostic. A partial search could give a misleading hint.
         var remainingWork = 1_000_000L
@@ -44,9 +48,9 @@ class EnumValidationFailure(
 
             val distance = levenshtein(left.codePoints().toArray(), right.codePoints().toArray())
             if (distance == 0) return null // Avoid suggesting the input itself for custom IJsonString implementations.
-            if (distance == 1) return candidate
+            if (distance == 1) return value
             if (distance < bestDistance) {
-                closest = candidate
+                closest = value
                 bestDistance = distance
             }
         }

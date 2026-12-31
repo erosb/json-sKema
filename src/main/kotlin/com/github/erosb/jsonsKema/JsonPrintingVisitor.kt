@@ -6,7 +6,20 @@ internal class JsonPrintingVisitor(private val indentation: String = "  ") : Jso
 
     override fun visitString(str: IJsonString) = '"' + escape(str.value) + '"'
 
-    private fun escape(str: String) = str.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun escape(str: String) = buildString(str.length) {
+        for (ch in str) {
+            when (ch) {
+                '\\', '"' -> append('\\').append(ch)
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                in '\u0000'..'\u001f' -> append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                else -> append(ch)
+            }
+        }
+    }
 
     override fun visitBoolean(bool: IJsonBoolean) = bool.value.toString()
 

@@ -51,7 +51,8 @@ class ValidatorTest {
 
     @Test
     fun `enum suggestions quote the original string on one line`() {
-        assertEquals("""$enumError. Did you mean "a\"\\\u000a"?""", enumMessage("a", "a\"\\\n"))
+        assertEquals("""$enumError. Did you mean "a\"\\\n"?""", enumMessage("a", "a\"\\\n"))
+        assertEquals("""$enumError. Did you mean "a\u2028b\u2029c"?""", enumMessage("abc", "a\u2028b\u2029c"))
     }
 
     @Test

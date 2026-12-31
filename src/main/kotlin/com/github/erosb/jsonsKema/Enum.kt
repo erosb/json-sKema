@@ -16,7 +16,7 @@ class EnumValidationFailure(
     override val message: String by lazy {
         val input = instance as? IJsonString ?: return@lazy super.message
         val closest = closestString(input.value) ?: return@lazy super.message
-        // The JSON printer leaves control characters such as newlines intact.
+        // Escape remaining controls, unpaired surrogates and line separators in the hint.
         val quoted = JsonPrintingVisitor().visitString(closest).replace(controlCharacters) {
             "\\u%04x".format(it.value[0].code)
         }

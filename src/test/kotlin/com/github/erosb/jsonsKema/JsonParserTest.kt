@@ -52,6 +52,13 @@ class JsonParserTest {
 
     @ParameterizedTest
     @MethodSource("parsers")
+    fun `long runs of trailing CRLF whitespace`(parser: (String) -> JsonParser) {
+        val actual = parser("null" + "\r\n".repeat(40))()
+        assertEquals(JsonNull(SourceLocation(1, 1, pointer())), actual)
+    }
+
+    @ParameterizedTest
+    @MethodSource("parsers")
     fun `extraneous token`() {
         val exception = assertThrows(JsonParseException::class.java) {
             JsonParser("\t  null   null")()

@@ -1,6 +1,5 @@
 package com.github.erosb.jsonsKema
 
-import java.lang.IllegalStateException
 import java.lang.RuntimeException
 import java.util.Objects
 
@@ -31,6 +30,7 @@ abstract class SchemaVisitor<P> {
     }
 
     internal fun internallyVisitCompositeSchema(schema: CompositeSchema): P? {
+        val scopeSize = dynamicScope.size
         dynamicScope.add(schema)
         try {
             val dynamicRef = schema.dynamicRef
@@ -55,9 +55,10 @@ abstract class SchemaVisitor<P> {
                 return visitCompositeSchema(schema)
             }
         } finally {
-            val popped = dynamicScope.removeLast()
-            if (popped !== schema) {
-                throw IllegalStateException()
+            // truncating instead of checking the popped schema keeps an error thrown by an inner frame's
+            // finally block (like a StackOverflowError) from being replaced by an exception thrown here
+            while (dynamicScope.size > scopeSize) {
+                dynamicScope.removeAt(dynamicScope.lastIndex)
             }
         }
     }

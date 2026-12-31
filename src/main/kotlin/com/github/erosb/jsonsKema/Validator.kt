@@ -18,6 +18,20 @@ internal fun getAsBigDecimal(number: Any): BigDecimal {
     }
 }
 
+private fun isNonFinite(number: Number): Boolean =
+    (number is Double && !number.isFinite()) || (number is Float && !number.isFinite())
+
+/**
+ * Compares two numbers exactly, so that integers beyond 2^53 (which a double can't tell apart) are ordered correctly.
+ * Infinite or NaN values (only reachable through the schema builder API) are compared as doubles.
+ */
+private fun compareNumbers(a: Number, b: Number): Int {
+    if (isNonFinite(a) || isNonFinite(b)) {
+        return a.toDouble().compareTo(b.toDouble())
+    }
+    return getAsBigDecimal(a).compareTo(getAsBigDecimal(b))
+}
+
 
 private fun isDecimalNotation(value: String): Boolean {
     return value.indexOf('.') > -1 || value.indexOf('e') > -1 || value.indexOf('E') > -1 || "-0" == value
@@ -773,7 +787,7 @@ private class DefaultValidator(
 
     override fun visitMaximumSchema(schema: MaximumSchema): ValidationFailure? = inPathSegment(Keyword.MAXIMUM) {
         instance.maybeNumber {
-            if (it.value.toDouble() > schema.maximum.toDouble()) {
+            if (compareNumbers(it.value, schema.maximum) > 0) {
                 MaximumValidationFailure(schema, it, dynamicPath())
             } else {
                 null
@@ -784,7 +798,7 @@ private class DefaultValidator(
 
     override fun visitMinimumSchema(schema: MinimumSchema): ValidationFailure? = inPathSegment(Keyword.MINIMUM) {
         instance.maybeNumber {
-            if (it.value.toDouble() < schema.minimum.toDouble()) {
+            if (compareNumbers(it.value, schema.minimum) < 0) {
                 MinimumValidationFailure(schema, it, dynamicPath())
             } else {
                 null
@@ -793,7 +807,7 @@ private class DefaultValidator(
     }
 
     override fun visitExclusiveMaximumSchema(schema: ExclusiveMaximumSchema): ValidationFailure? = instance.maybeNumber {
-        if (it.value.toDouble() >= schema.maximum.toDouble()) {
+        if (compareNumbers(it.value, schema.maximum) >= 0) {
             ExclusiveMaximumValidationFailure(schema, it, dynamicPath() + Keyword.EXCLUSIVE_MAXIMUM)
         } else {
             null
@@ -801,7 +815,7 @@ private class DefaultValidator(
     }
 
     override fun visitExclusiveMinimumSchema(schema: ExclusiveMinimumSchema): ValidationFailure? = instance.maybeNumber {
-        if (it.value.toDouble() <= schema.minimum.toDouble()) {
+        if (compareNumbers(it.value, schema.minimum) <= 0) {
             ExclusiveMinimumValidationFailure(schema, it, dynamicPath() + Keyword.EXCLUSIVE_MINIMUM)
         } else {
             null

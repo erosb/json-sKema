@@ -3,7 +3,9 @@ package com.github.erosb.jsonsKema
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import java.lang.reflect.Proxy
 
 class ValidatorTest {
     private val enumError = "the instance is not equal to any enum values"
@@ -184,5 +186,40 @@ class ValidatorTest {
             )(),
             actual.toJSON(),
         )
+    }
+
+    @Test
+    fun `a stack overflow while leaving a subschema is not replaced by another exception`() {
+        val schema = SchemaLoader("""{"properties": {"a": {"properties": {"b": {"type": "string"}}}}}""")()
+        val validator = Validator.forSchema(schema)
+        val overflow = StackOverflowError()
+        // a real stack overflow only rarely strikes inside the finally block that leaves a subschema,
+        // so the innermost subschema fails to leave the dynamic scope deterministically instead
+        replaceDynamicScope(validator, failingOnFirstRemoval(overflow))
+
+        val thrown = assertThrows(StackOverflowError::class.java) {
+            validator.validate(JsonParser("""{"a": {"b": "x"}}""")())
+        }
+
+        assertSame(overflow, thrown)
+    }
+
+    private fun replaceDynamicScope(validator: Validator, dynamicScope: MutableList<CompositeSchema>) {
+        val field = SchemaVisitor::class.java.getDeclaredField("dynamicScope")
+        field.isAccessible = true
+        field.set(validator, dynamicScope)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun failingOnFirstRemoval(error: Throwable): MutableList<CompositeSchema> {
+        val elements = mutableListOf<CompositeSchema>()
+        var failed = false
+        return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MutableList::class.java)) { _, method, args ->
+            if (!failed && method.name.startsWith("remove")) {
+                failed = true
+                throw error
+            }
+            method.invoke(elements, *args.orEmpty())
+        } as MutableList<CompositeSchema>
     }
 }
